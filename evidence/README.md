@@ -16,3 +16,11 @@
 | z_replay_check.csv | Bank, slot and horizon | Per-start comparison of the archived evaluation and two replays of the selected Z model |
 
 Each Z arm has 192 unique starting poses per cohort. The same poses are evaluated by all three trained seeds. Cohorts labeled fresh in different *experiments* have different bank seeds. Counts of trials and counts of trained policies answer different questions.
+
+## Scoring the fresh Z trials
+
+The [per-seed table](z_fresh_endpoints.csv) compares the original reward (`baseline`) with the added outward-slip penalty (`slip`). Bank IDs 999211, 999223 and 999239 each contain 64 starts, evaluated in the same order for all six policies. The [original trial table](z_trials.csv) supplies the episode-end retention and finger-exchange labels. Filter to `cohort=fresh` and `horizon=25`. Each trial is identified by arm, training seed, bank and slot.
+
+The angle is the unwrapped signed twist of the cube relative to the palm. The original evaluator required six consecutive samples at approximately 20 Hz at or above +45°, with detected hand support and off-axis swing of at most 20° throughout the window. A prior housing contact or a swing reaching 170° invalidates subsequent samples. For the retrospective full-turn analysis, the same test uses +360°. A qualifying window can occur before the episode ends. Pauses and reversals are possible. Retention is checked separately at 25 seconds using the original drop flag. Only the exchange endpoint requires at least two distinct active finger exchanges. [Original evaluator](../methods/experiments/inhand_z_spin/aero_transfer/metrics.py)
+
+Run `python3 scripts/score_full_turn.py --check` from the repository root to regenerate and compare all rows with the per-seed table. The script checks that all six policies used identical initial poses and verifies the recorded 45° and exchange endpoints per trial. Five of the archived series are in [z_fresh_traces](z_fresh_traces/). The sixth, [slip seed 990037](z_archived_contact_series.npz), is also used for the checkpoint replay comparison. These are scored simulator traces containing angles, contact flags, live masks, starting poses and sample times. No simulator is needed to rescore them.

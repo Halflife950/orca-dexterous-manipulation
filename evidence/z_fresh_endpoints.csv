@@ -1,0 +1,9 @@
+arm,seed,trials,retained,supported45_retained,supported45_repeated_retained,supported360_retained
+baseline,990011,192,94,7,3,0
+baseline,990023,192,34,19,12,16
+baseline,990037,192,74,68,43,59
+baseline,all,576,202,94,58,75
+slip,990011,192,135,96,38,89
+slip,990023,192,130,76,37,68
+slip,990037,192,166,148,133,132
+slip,all,576,431,320,208,289
