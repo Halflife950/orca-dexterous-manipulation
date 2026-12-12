@@ -1,0 +1,157 @@
+% The two vector PDFs in figures/ are sufficient to compile this manuscript.
+% Regenerate them in the full repository with: python3 scripts/visuals/figures.py --article
+% Compile from paper/: pdflatex technical_report && bibtex technical_report
+%                     && pdflatex technical_report && pdflatex technical_report
+\documentclass[11pt,a4paper,onecolumn]{article}
+\usepackage[margin=26mm]{geometry}
+\usepackage{amsmath,booktabs,graphicx}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}}
+\pagestyle{plain}
+\hypersetup{pdfauthor={Peibo Chai},pdftitle={Reinforcement Learning for Cube Reorientation and Continuous Rotation with a Simulated Dexterous Hand}}
+\title{Reinforcement Learning for Cube Reorientation and Continuous Rotation with a Simulated Dexterous Hand}
+\author{Peibo Chai}
+\date{December 2026}
+\newcommand{\degc}{^{\circ}}
+\newcommand{\ind}{\mathbf{1}}
+\begin{document}
+\maketitle
+\begin{abstract}
+A cube can cross an orientation threshold and drift out of tolerance, or turn in world coordinates while remaining nearly stationary in the palm. I used frozen-policy replay and matched training experiments to distinguish these outcomes in a simulated ORCA Hand. For a $+45\degc$ world-X target, the selected policy trained to remain at the target held it throughout the prespecified final second in 189 of 192 fresh trials, compared with 71 for its matched reset control. Over the final five seconds the counts were 187 and 39. For continuous rotation, I fixed the wrist and forearm and penalized sustained outward cube motion observed before late drops. Across three training seeds evaluated on the same 192 fresh poses, the prespecified combination of retention, a supported $+45\degc$ turn and repeated finger exchange increased from 58/576 to 208/576. Retrospective scoring of those trajectories found a supported full revolution with retention through 25~s in 75/576 trials with the original reward and 289/576 with the added penalty.
+\end{abstract}
+
+\section{Experimental scope}
+The first experiment tested whether a policy could stabilize the cube after reaching a target. The second tested whether the fingers could turn it relative to the palm while retaining it. These tasks require different measurements: orientation error relative to a fixed goal for the first, and signed rotation, hand support and survival for the second.
+
+At TINAVI, under Changhai Zhu, I assembled and calibrated a physical ORCA Hand~\cite{orca}, verified recorded finger-motion replay and trained the initial cube policy in simulation. At Zhejiang University, under Timothy Lee, I analyzed failed trials, developed the orientation-feedback controller and designed the matched reinforcement learning experiments. All cube outcomes below were measured in Isaac Gym. The original model had 17 controls and manipulated a free cube with a 6~cm edge. The forearm comparison added a roll joint. Separate axis-specific policies were trained using proximal policy optimization (PPO)~\cite{ppo}.
+
+\section{Target acquisition and sustained holding}
+\subsection{Evaluation and failure analysis}
+% Source: methods/evaluate_orca.py (angle_error); evidence/reversal.json; evidence/reversal_trials.csv
+The world-X task specified a $+45\degc$ target. For normalized cube and goal quaternions $q_t$ and $q_g$, the replay evaluator computes the shortest orientation error in radians as
+\begin{equation}
+ e_t=4\operatorname{atan2}\!\left(\min(a_t,b_t),\max(a_t,b_t)\right),
+ \qquad a_t=\lVert q_t-q_g\rVert_2,\quad b_t=\lVert q_t+q_g\rVert_2 .
+ \label{eq:error}
+\end{equation}
+Training used the equivalent shortest angle from the vector part of the relative unit quaternion. A sample counted as in tolerance if the error in Eq.~\eqref{eq:error} satisfied $e_t<0.1$ and the trial had survived through that sample. At 60~Hz, 16 consecutive samples span 15 intervals, or 0.25~s. Among 64 nominal and 64 mildly perturbed starts, the initial policy entered tolerance in four trials. None maintained the target for 0.25~s.
+
+I aligned transient entries with near misses and intervened at fixed initial states. For perturbed start 19, fixing thumb proximal and distal interphalangeal targets to their measured angles at first entry yielded 13 consecutive samples in tolerance after re-entry. Fixing them to their previous commands yielded one. Briefly suppressing individual link contacts also changed angular velocity in this grasp. The intervention identifies a contribution within one contact sequence.
+
+An orientation-feedback controller adjusted finger and wrist targets during a sequence of X commands with a final Y reversal. On 512 paired trials, the earlier controller completed 257 sequences, reactive adjustment completed 352, and grasp preparation for an announced sequence completed 478. The last condition had access to upcoming commands. In the harder reversal direction it completed 225/256 trials. Of the 31 failures, 25 never entered tolerance and six entered and later exited. The prescribed adjustment sequence and the two distinct failure modes motivated a training experiment on approach and post-entry behavior.
+
+\subsection{Reward shaping and episode termination}
+% Source: methods/experiments/ppo_factorial/{protocol.json,train.py}; evidence/x_factorial.csv
+I crossed two shaping terms with two training termination rules: first entry or 16 consecutive samples in tolerance. Given $\Phi_t=1/(e_t+0.1)$, the orientation term was $0.01\Phi_t$ for proximity shaping and $0.01(\Phi_t-\Phi_{t-1})$ for improvement shaping. Each cell used three training seeds and 20.48 million transitions per seed. In CPU PhysX evaluation, each seed used the same 192 held-out perturbed starts. Evaluation continued after entry, and a drop ended eligibility.
+
+With proximity shaping, changing termination from first entry to 16 samples increased entries from 283 to 454 of 576 trials. Of those entrants, 0/283 and 102/454, respectively, held on first entry. Improvement shaping produced 0/576 and 2/576 entries under the same rules. The near absence of entries under improvement shaping limited its usefulness for studying post-entry control.
+
+\subsection{Matched continuation and confirmation}
+% Source: methods/experiments/ppo_sustained_hold/{train.py,protocol.json}; evidence/x_confirmation.csv
+From each matched proximity/16-sample parent, the control continued training with the brief-hold reset. A continuation arm kept the goal active after success and paid the 16-sample bonus once per episode. The dwell arm additionally received
+\begin{equation}
+ b_t=0.05\,\ind_{\{\text{no drop at }t\}}\min(s_t/61,1),
+ \label{eq:dwell}
+\end{equation}
+where $s_t$ counts the current run of in-tolerance samples and resets to zero on exit. Each continuation received 512 additional PPO updates. Checkpoint selection used the weaker of CPU and GPU final-second performance on development starts. Table~\ref{tab:x} reports the selected checkpoint and its matched controls on separate confirmation starts. All policies continued acting after reaching the target during evaluation.
+
+\begin{table}[htbp]\centering
+\caption{World-X confirmation on 192 matched fresh starts per policy, GPU PhysX, training seed 615101. A terminal hold required every sample in the indicated window to satisfy the tolerance.}
+\label{tab:x}
+\begin{tabular}{lrrrr}\toprule
+Policy & Entered & Final 1 s & Final 5 s & Dropped\\\midrule
+Frozen parent &192&5&0&0\\
+Brief-hold reset &174&71&39&10\\
+Sustained hold &192&189&187&0\\\bottomrule
+\end{tabular}
+\end{table}
+The prespecified primary endpoint was the final second (61 samples). The final-five-second count (301 samples) was descriptive: 39/192 (20.3\%) for reset and 187/192 (97.4\%) for dwell. The paired outcomes in Fig.~\ref{fig:x} distinguish starts on which both policies held from those gained by dwell training. CPU PhysX yielded 192/192 final-second and 188/192 final-five-second holds for the selected dwell policy.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{learning-to-hold.pdf}
+\caption{World-X holding. (a) Recorded error for the two policies from the same initial grasp (bank 731407, slot 3), aligned separately to first entry. The dotted line marks 0.1~rad. (b) Paired final-five-second outcomes across all 192 GPU confirmation starts.}
+\label{fig:x}
+\end{figure}
+
+\section{Reference frame and forearm contribution}
+% Source: evidence/{axis_specialists,forearm_outcomes,forearm_trials,forearm_mechanism}.csv
+Under broader initial orientations, the X, Y and Z fixed-axis specialists held their targets throughout the final five seconds in 377, 0 and 43 of 576 trials, respectively. I compared fixed and free forearm roll on a world-Y $+45\degc$ task. Allowing roll increased supported terminal holds from 0 to 252/576 and drops from 70 to 274/576. Among the 355 free-forearm trials with a supported hold, the mean accumulated contributions about Y at first hold were $+36.9\degc$ from the forearm, $-0.4\degc$ from the wrist and $+7.6\degc$ from motion within the hand. This decomposition is conditional on reaching a hold.
+
+For the world-Z target, auditing support reduced the free-forearm terminal count from 115 to 85/576. Some trajectories placed load on the housing. These observations motivated a separate continuous-rotation task with a fixed wrist and forearm, a palm-relative rotation measure and explicit hand-support checks.
+
+\section{Continuous rotation and outward-slip penalty}
+\subsection{Control and reward ablations}
+% Source: evidence/{z_command_cost,z_drop_cost,z_late_loss_pairs}.csv
+Manual trials and the Aero Hand rotation task~\cite{aero} motivated a forward palm tilt ($16.69\degc$) and seven coupled commands at approximately 20~Hz. Four commands controlled the non-thumb digits and three controlled the thumb. PPO selected the commands and contact timing. Learned finger gaits for in-hand rotation have also been reported by Qi et al.~\cite{qi}.
+
+Reducing the coefficient on command changes from 1.0 to 0.1 increased supported $45\degc$ turns at 10~s from 0 to 144/576 and repeated exchanges from 0 to 145/576. Drops at 25~s increased from 307 to 374/576. In a separate fresh-start ablation, doubling the drop coefficient from 100 to 200 reduced drops from 381 to 190/576, but supported $45\degc$ turns fell from 197 to 28/576 (Fig.~\ref{fig:z}a). Retention alone therefore favored policies that rarely completed the manipulation task.
+
+I compared late losses with survivors among trials that had already turned $45\degc$, exchanged fingers and survived 10~s. Pairs were matched within training seed on similar initial orientation. Half a second before loss, the median paired excess cube displacement from its initial palm-relative position was 13.3~mm in the original cohort (32 pairs) and 14.8~mm in a fresh cohort (29 pairs; Fig.~\ref{fig:z}b). A survivor could serve as the control in several pairs. This association motivated a penalty computable during control.
+
+\subsection{Reward definition}
+% Source: methods/experiments/inhand_z_spin/outward_slip_ablation/{experiment.py,slip_audit.py}
+Let $p_t$ be the cube center in palm coordinates, $d_t=\lVert p_t-p_0\rVert_2$ its excursion from the initial grasp and $\rho_t=\lVert p_t\rVert_2$ its distance from the palm origin. All lengths below are in metres. The gate $G_t$ is zero until three increments are available. It equals one exactly when $d_t>0.050$, $d_t-d_{t-3}\geq0.003$, and both $d$ and $\rho$ increased strictly on each of the last three decisions. The anchor and motion history reset with the grasp. Writing $[x]_+=\max(x,0)$, the additional cost is
+\begin{equation}
+ C_t=30G_t\min\!\left(0.010,\,
+ \big[[d_t-0.050]_+-[d_{t-1}-0.050]_+\big]_+\right).
+ \label{eq:slip}
+\end{equation}
+The training reward in the penalty condition was
+\begin{equation}
+ r_t=\Delta t\left(\omega^{W}_{z,t}-0.1\lVert u_t-u_{t-1}\rVert_2^2
+             -100\,D_t\right)-C_t ,
+ \label{eq:reward}
+\end{equation}
+where $u_t$ is the seven-channel command, $\omega^{W}_{z,t}$ is world-Z cube angular velocity, $D_t$ is the simulator's drop flag, and $\Delta t$ is the policy step. The original reward used $C_t=0$. Equation~\eqref{eq:slip} can also charge a productive stroke if it meets the gate. The two arms shared observations, action mapping and budget: 3,072 updates with 512 environments and eight transitions per rollout, or 12,582,912 transitions per training seed.
+
+\subsection{Rotation, support and retention}
+% Source: methods/experiments/inhand_z_spin/{score.py,aero_transfer/metrics.py}; scripts/score_full_turn.py
+Let $R_t=R_{\mathrm{palm},t}^{-1}R_{\mathrm{cube},t}$ and $A_t=R_tR_0^{-1}$. The unit vector $a=R_{\mathrm{palm},0}^{-1}e_z$ expresses the initial world vertical in palm coordinates. For quaternion $(v_t,w_t)$ of $A_t$, with vector part $v_t$, the scorer computes
+\begin{align}
+ \psi_t&=\operatorname{unwrap}_t\!\left(2\operatorname{atan2}(v_t^\top a,w_t)\right),
+ &\theta_t&=\psi_t-\psi_0, \label{eq:twist}\\
+ \beta_t&=\arccos\!\left(\operatorname{clip}(a^\top A_t a,-1,1)\right).
+ &&\label{eq:swing}
+\end{align}
+Equations~\eqref{eq:twist} and~\eqref{eq:swing} give signed twist and off-axis swing, respectively. Angles are converted to degrees for scoring. At least one eligible hand body had to be within 4~mm of the cube, with net loads of at least 0.10~N on both that body and the cube. At a threshold $\alpha$, a valid turn required six consecutive live, supported samples with $\theta_t\geq\alpha$ and $\beta_t\leq20\degc$. Prior loaded housing contact or swing reaching $170\degc$ invalidated subsequent windows. At 20~Hz the first and last samples in a six-sample window are 0.25~s apart.
+
+Retention required survival to 25~s. A native drop, displacement exceeding 0.20~m from the starting position, or cube height more than 0.10~m below nominal spawn height excluded the rest of the trial. The prespecified joint endpoint required retention, a supported turn at $\alpha=45\degc$ and at least two distinct active exchanges within the episode. Each exchange paired one digit unloading with another loading within 0.25~s. The event required support on at least 90\% of its samples, at least $5\degc$ forward motion, off-axis swing within $20\degc$ and a changing incoming command with at least $3\degc$ of target excursion and $2\degc$ of measured response in the same direction. Distinct onsets were separated by at least 0.30~s.
+
+\section{Held-out rotation results}
+% Source: evidence/{z_trials,z_fresh_endpoints}.csv; scripts/score_full_turn.py
+Table~\ref{tab:z} distinguishes the original endpoints from a subsequent analysis of the same 25~s trajectories. Each arm comprised three trained policies tested on the same 192 fresh poses. The 576 trials per arm therefore represent 192 distinct initial orientations. The two arms were paired by seed and start. Component counts for turning and exchange include episodes that later dropped the cube.
+
+\begin{table}[htbp]\centering
+\caption{Fresh-start outcomes at 25~s, counts out of 576 per arm. The full-turn row reuses the original support and retention rules and permits any finger sequence.}
+\label{tab:z}
+\begin{tabular}{lrr}\toprule
+Endpoint & Original reward & Added slip cost\\\midrule
+\multicolumn{3}{l}{\textit{Prespecified}}\\
+Retained &202&431\\
+Supported turn of at least $45\degc$ &211&389\\
+Repeated active exchange &210&263\\
+All three in the same episode &58&208\\\midrule
+\multicolumn{3}{l}{\textit{Retrospective}}\\
+Supported turn of at least $360\degc$ and retained &75&289\\\bottomrule
+\end{tabular}
+\end{table}
+
+The prespecified joint success rate increased from 10.1\% to 36.1\%. The retrospective endpoint tested how far the cube turned: a valid window at $\alpha=360\degc$ and retention through 25~s. Its rate increased from 13.0\% to 50.2\%. For seeds 990011, 990023 and 990037, respectively, retained full turns rose from 0 to 89, 16 to 68 and 59 to 132 out of 192 (Fig.~\ref{fig:z}c). A qualifying episode could pause or reverse outside the scoring window. Repeated exchanges decreased for two seeds even as retained full turns increased for all three.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{outward-slip.pdf}
+\caption{Outward-slip experiments. (a) Independent drop-cost ablation, 576 trials per condition. (b) Late-loss excursion minus matched survivor excursion 0.5~s before loss, with cohort medians. (c) Retained supported full turns on the final fresh-start cohort, 192 starts per training seed. The ablation and final evaluation used separate banks.}
+\label{fig:z}
+\end{figure}
+
+\section{Reproducibility and limitations}
+% Source: evidence/{replay_check.md,z_replay_check.csv}
+In two packaging replays of Z seed 990037, the cube poses and joint trajectories matched the archived run. All three runs yielded 166/192 retained trials and 164/192 supported $45\degc$ turns. Net body loads differed: the two replays gave 134 and 133 joint successes against 133 archived, with six individual classifications changing in the second replay. The pooled results in Table~\ref{tab:z} use the archived runs. Mesh proximity and net loads provide indirect evidence of contact and do not identify a digit's causal torque.
+
+The released \href{https://github.com/Halflife950/orca-dexterous-manipulation}{repository} includes checkpoints, per-start outcomes, the two example trajectories and the evaluator. Its \href{https://github.com/Halflife950/orca-dexterous-manipulation/tree/main/scripts}{replay and scoring scripts} distinguish recorded playback from new policy inference. The \href{https://github.com/Halflife950/orca-dexterous-manipulation/tree/54b6f79/evidence}{archived records} contain the matched X confirmation rows, the late-loss pairs and the per-seed Z contact series. The full-turn counts can be recomputed without running the simulator.
+
+The seed-level results describe variation across three training runs under nominal simulation physics. Cable compliance, silicone deformation and calibration uncertainty remain relevant to physical deployment. Transfer to the physical hand, performance on new objects and performance under other friction distributions require separate experiments. A further control question is whether the hand can brake at a requested angle after continuous rotation. Such a test would measure overshoot, residual angular speed, terminal dwell and drops on held-out target angles and starts.
+
+\bibliographystyle{unsrt}
+\bibliography{references}
+\end{document}

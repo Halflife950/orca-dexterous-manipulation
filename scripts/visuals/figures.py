@@ -1,4 +1,5 @@
 """Regenerate the release figures from per-trial records and recorded trajectories."""
+import argparse
 import csv
 from pathlib import Path
 
@@ -22,10 +23,16 @@ def records(name):
         return list(csv.DictReader(stream))
 
 
-def export(fig, stem, png=False):
+def export(fig, stem, png=False, article=False):
     for ax, letter in zip(fig.axes, "abcd"):
         ax.annotate(f"({letter})", (0, 1), xycoords="axes fraction",
                     xytext=(0, 5), textcoords="offset points", fontweight="bold")
+    if article:
+        target = ROOT / "paper/figures" / stem.with_suffix(".pdf").name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(target, backend="pgf")
+        plt.close(fig)
+        return
     stem.parent.mkdir(exist_ok=True, parents=True)
     fig.savefig(stem.with_suffix(".svg"), metadata={"Date": None})
     fig.savefig(stem.with_suffix(".pdf"), metadata={"CreationDate": None, "ModDate": None})
@@ -34,7 +41,7 @@ def export(fig, stem, png=False):
     plt.close(fig)
 
 
-def hold():
+def hold(article=False):
     fig, (ax, counts_ax) = plt.subplots(1, 2, figsize=(7.1, 2.55),
                                         gridspec_kw={"width_ratios": [1.45, 1]})
     fig.subplots_adjust(left=.095, right=.98, bottom=.21, top=.80, wspace=.72)
@@ -64,7 +71,7 @@ def hold():
     counts_ax.set(yticks=y, yticklabels=["Both", "Sustained only", "Reset only", "Neither"],
                   xlim=(0, 177), xticks=[0, 50, 100, 150], xlabel="Paired starts (n = 192)")
     counts_ax.invert_yaxis()
-    export(fig, FIGURES / "readme/learning-to-hold")
+    export(fig, FIGURES / "readme/learning-to-hold", article=article)
 
 
 def seed_comparison(ax, values):
@@ -76,7 +83,7 @@ def seed_comparison(ax, values):
               bbox_to_anchor=(0, 1.11), ncol=1, labelspacing=.15)
 
 
-def slip():
+def slip(article=False):
     fig, (a, b, c) = plt.subplots(1, 3, figsize=(7.1, 3.05))
     fig.subplots_adjust(left=.082, right=.98, bottom=.20, top=.70, wspace=.62)
     rows = [r for r in records("z_drop_cost.csv")
@@ -108,7 +115,7 @@ def slip():
                      for arm in ("baseline", "slip")] for seed in SEEDS}
     seed_comparison(c, values)
     c.set(ylabel="Retained full turns (of 192)", ylim=(-5, 146), yticks=[0, 40, 80, 120])
-    export(fig, FIGURES / "readme/outward-slip")
+    export(fig, FIGURES / "readme/outward-slip", article=article)
 
 
 def z_outcomes():
@@ -198,8 +205,18 @@ def reversal():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--article", action="store_true", help="Typeset the report figures with pdfLaTeX and PGF")
+    args = parser.parse_args()
     with plt.style.context(STYLE):
-        hold()
-        slip()
-        reversal()
-        z_outcomes()
+        if args.article:
+            plt.rcParams.update({
+                "font.family": "serif", "pgf.texsystem": "pdflatex", "pgf.rcfonts": False,
+                "pgf.preamble": r"\DeclareUnicodeCharacter{2265}{\ensuremath{\geq}}"
+                                r"\DeclareUnicodeCharacter{00B0}{\ensuremath{^{\circ}}}",
+            })
+        hold(article=args.article)
+        slip(article=args.article)
+        if not args.article:
+            reversal()
+            z_outcomes()

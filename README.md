@@ -11,7 +11,7 @@ This study evaluates two capabilities in Isaac Gym: maintaining a target orienta
 
 **Author contribution.** At TINAVI, under Changhai Zhu, I assembled and calibrated a physical ORCA Hand, verified motion replay, and trained the initial reorientation policy in simulation. At Zhejiang University, I analyzed failed trials, developed an orientation-feedback controller, and designed matched experiments on PPO rewards and episode termination.
 
-[Play one episode](#play-one-episode) · [Hold experiment](#learning-to-hold) · [Rotation experiment](#continuous-in-hand-rotation) · [Verify results on CPU](#verify-the-results-on-cpu) · [Run a checkpoint](#run-a-checkpoint-in-isaac-gym)
+[Technical report (PDF)](paper/technical_report.pdf) · [Play one episode](#play-one-episode) · [Hold experiment](#learning-to-hold) · [Rotation experiment](#continuous-in-hand-rotation) · [Verify results on CPU](#verify-the-results-on-cpu) · [Run a checkpoint](#run-a-checkpoint-in-isaac-gym)
 
 ## Play one episode
 
@@ -125,6 +125,6 @@ X writes error and drop traces for three banks of 64 starts. GPU PhysX was used 
 
 ## Research materials
 
-[English technical report](paper/technical_report.pdf) · [Abstract with the full-turn analysis](paper/abstract.txt) · [中文技术总结](paper/technical_summary_zh.md) · [Evidence index](evidence/README.md) · [Simulator source notices](methods/orca_reversal/simulator/)
+[Report source, figures and build instructions](paper/README.md) · [Extended abstract with the full-turn analysis](paper/abstract.txt) · [中文技术总结](paper/technical_summary_zh.md) · [Evidence index](evidence/README.md) · [Simulator source notices](methods/orca_reversal/simulator/)
 
 The next proposed experiment examines braking a rotating cube at a specified orientation, with overshoot, time within tolerance and drops as endpoints.
