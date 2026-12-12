@@ -11,7 +11,26 @@ This study evaluates two capabilities in Isaac Gym: maintaining a target orienta
 
 **Author contribution.** At TINAVI, under Changhai Zhu, I assembled and calibrated a physical ORCA Hand, verified motion replay, and trained the initial reorientation policy in simulation. At Zhejiang University, I analyzed failed trials, developed an orientation-feedback controller, and designed matched experiments on PPO rewards and episode termination.
 
-[Hold experiment](#learning-to-hold) · [Rotation experiment](#continuous-in-hand-rotation) · [Verify results on CPU](#verify-the-results-on-cpu) · [Run a policy](#replay-a-trained-policy)
+[Play one episode](#play-one-episode) · [Hold experiment](#learning-to-hold) · [Rotation experiment](#continuous-in-hand-rotation) · [Verify results on CPU](#verify-the-results-on-cpu) · [Run a checkpoint](#run-a-checkpoint-in-isaac-gym)
+
+## Play one episode
+
+On Ubuntu 22.04, install the CPU renderer and clone the repository once.
+
+```sh
+sudo apt install git g++ fonts-dejavu-core python3-numpy python3-scipy python3-pil
+git clone https://github.com/Halflife950/orca-dexterous-manipulation.git
+cd orca-dexterous-manipulation
+```
+
+Choose one command. Each renders a single recorded episode from the archived body poses and opens the GIF in your browser.
+
+| Episode | Command | What to watch |
+| --- | --- | --- |
+| X · world-axis +45° hold | `python3 scripts/replay_one.py x` | The sustained-hold policy from the right panel of Movie 1. The orientation error stays below 0.1 rad throughout the final 5 s. |
+| Z · palm-relative full turn | `python3 scripts/replay_one.py z` | Movie 2. The first supported +360° window ends at 19.8 s. The cube stays in the hand through 25 s. |
+
+X plays at real time and Z at 2.5×. The terminal prints the output path. On a server, use `python3 scripts/replay_one.py z --no-open --output /tmp/orca-z.gif` to save the animation. To compute a new trajectory with the trained policy, use [GPU inference](#run-a-checkpoint-in-isaac-gym).
 
 ## Learning to hold
 
@@ -52,9 +71,37 @@ python3 scripts/score_full_turn.py --check
 
 The verifier checks per-start outcomes and file hashes. The rescoring command checks reconstructed counts against the archived table. Run `python3 scripts/score_full_turn.py` to print the per-seed and pooled counts.
 
-## Replay a trained policy
+## Run a checkpoint in Isaac Gym
 
-Inference requires a compatible Linux machine, the NVIDIA Isaac Gym Preview 4 SDK and IsaacGymEnvs. The tested stack used Python 3.8, PyTorch 2.4.1, rl-games 1.6.5 and NumPy 1.23.5. Activate the simulator environment, add its library directory to `LD_LIBRARY_PATH`, and add the SDK’s `isaacgym/python` directory and IsaacGymEnvs checkout to `PYTHONPATH`. Y and Z scoring also require Eigen3 headers, FCL, libccd and a C++ compiler. The default scoring interpreter is `/usr/bin/python3` with NumPy and SciPy. Set `ORCA_SCORE_PYTHON` to select another interpreter. [Runtime record](evidence/runtime.json) · [Training instructions](methods/README.md) · [Checkpoints](policies/)
+The single-environment inference path uses Linux x86-64, an NVIDIA GPU with a CUDA 12.1-compatible driver, and the legacy Isaac Gym Preview 4 SDK. The SDK requires Python 3.8. The commands below assume Ubuntu 22.04 and Conda. Download Preview 4 from NVIDIA and extract the archive, then set `ISAACGYM_SDK` to the directory containing `python/isaacgym`. [NVIDIA Isaac Gym](https://developer.nvidia.com/isaac-gym) · [Runtime versions](evidence/runtime.json)
+
+```sh
+sudo apt install git g++ fonts-dejavu-core libeigen3-dev libfcl-dev libccd-dev libgl1
+conda create -y -n orca-replay python=3.8.20 pip
+conda activate orca-replay
+export ISAACGYM_SDK=/absolute/path/to/isaacgym
+export LD_LIBRARY_PATH="$CONDA_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PYTHONPATH="$ISAACGYM_SDK/python${PYTHONPATH:+:$PYTHONPATH}"
+
+python -m pip install pip==25.0.1 setuptools==75.1.0 wheel
+python -m pip install numpy==1.23.5 scipy==1.10.1 Pillow==10.4.0 torch==2.4.1 torchvision==0.19.1
+git clone https://github.com/isaac-sim/IsaacGymEnvs.git ../IsaacGymEnvs
+git -C ../IsaacGymEnvs checkout aeed298638a1f7b5421b38f5f3cc2d1079b6d9c3
+python -m pip install rl-games==1.6.5 hydra-core==1.3.6 omegaconf==2.3.1 ninja==1.13.0 imageio -e ../IsaacGymEnvs
+```
+
+From the repository root, run either command. In a new shell, activate `orca-replay` and repeat the three `export` lines above.
+
+```sh
+python scripts/replay_one.py x --live
+python scripts/replay_one.py z --live
+```
+
+Each command loads the released checkpoint, starts one GPU PhysX environment at the example's initial cube orientation and renders that rollout. The terminal reports the final-five-second hold for X, or the supported +360° window criterion and 25 s retention for Z. Contact dynamics can differ from the original batched evaluation. The recorded playback above reproduces the published motion.
+
+### Evaluate all starts
+
+The batch scripts use the same simulator environment. Y and Z scoring use `/usr/bin/python3` with NumPy and SciPy by default. Run `export ORCA_SCORE_PYTHON="$CONDA_PREFIX/bin/python"` to score with the simulator environment. [Training instructions](methods/README.md) · [Checkpoints](policies/)
 
 Run from the repository root with a fresh output directory for each axis.
 

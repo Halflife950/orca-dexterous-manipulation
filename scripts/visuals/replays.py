@@ -55,6 +55,11 @@ def main():
     if args.still:
         draw(300, data, camera).save(args.still)
         return
+    OUT.mkdir(parents=True, exist_ok=True)
+    write_gif(OUT / f"{args.axis}-replay.gif", draw, data, camera, count, stride, step)
+
+
+def write_gif(path, draw, data, camera, count, stride, step):
     indexes = list(range(0, count-1, stride)) + [count-1]
     frames = [draw(i, data, camera) for i in indexes]
     width, height = frames[0].size
@@ -65,8 +70,7 @@ def main():
     frames = [f.quantize(palette=palette, dither=Image.NONE) for f in frames]
     clock = np.rint(np.array(indexes)*step*100).astype(int)
     delays = list(10*np.diff(clock)) + [900]
-    OUT.mkdir(parents=True, exist_ok=True)
-    frames[0].save(OUT / f"{args.axis}-replay.gif", save_all=True, append_images=frames[1:],
+    frames[0].save(path, save_all=True, append_images=frames[1:],
                    duration=delays, loop=0, optimize=True, disposal=1)
 
 
